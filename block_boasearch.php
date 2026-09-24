@@ -78,32 +78,13 @@ class block_boasearch extends block_base {
             $this->content->text = $renderer->render($renderable);
 
             self::$genericloaded = true;
-        } else {
-            $this->content->text = self::$genericloaded;
         }
-
 
         return $this->content;
     }
 
     public function instance_can_be_docked() {
         return false;
-    }
-
-    private function choosepreview($item) {
-
-        if (property_exists($item->manifest, 'alternate')) {
-            $alternatebase = substr($item->id, strpos($item->id, '/content/') + 9);
-            $alterpath = $item->about . '/!/.alternate/' . $alternatebase . '/';
-
-            if (in_array('preview.png', $item->manifest->alternate)) {
-                return $alterpath . '/preview.png';
-            } else if (in_array('thumb.png', $item->manifest->alternate)) {
-                return $alterpath . '/thumb.png';
-            }
-        }
-
-        return $item->manifest->customicon;
     }
 
 }

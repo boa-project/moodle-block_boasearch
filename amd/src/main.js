@@ -1,5 +1,4 @@
-// This file is part of Moodle - http://moodle.org/
-//
+// This file is part of Moodle - http://moodle.org/ //
 // Moodle is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
@@ -16,7 +15,7 @@
 /**
  * Javascript to initialise the block.
  *
- * @package   block_boasearch
+ * @module    block_boasearch/main
  * @copyright 2020 David Herney @ BambuCo
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
@@ -142,8 +141,8 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
 
             /**
             * Build a suggestion item
-            * @param item the current item data to render
-            * @param query the last query submited to the server.
+            * @param {Object} item the current item data to render
+            * @param {string} query the last query submited to the server.
             * */
             getItemMarkup: function(item, query) {
                 var text = item.query != '' ? methods.highlightString(item.query, query) : '';
@@ -258,10 +257,13 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
 
                         $.each(data, function(k, item) {
                             var $html = $('<div class="boa-video"></div>');
-                            var preview = this.choosePreview(item);
-                            $html.append('<a href="' + item.about + '"><h5>' + item.metadata.general.title.none + '</h5></a>');
+                            var preview = methods.choosePreview(item);
+                            var general = (item.metadata && item.metadata.general) ? item.metadata.general : {};
+                            var title = metanone(general.title);
+                            var description = metanone(general.description);
+                            $html.append('<a href="' + item.about + '"><h5>' + title + '</h5></a>');
                             $html.append('<a href="' + item.about + '"><img src="' + preview + '.img" /></a>');
-                            $html.append('<p>' + item.metadata.general.description.none + '</p>');
+                            $html.append('<p>' + description + '</p>');
 
                             $target.append($html);
                         });
@@ -270,22 +272,31 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
             },
 
             choosePreview: function(item) {
+                if (!item || !item.manifest || typeof item.manifest !== 'object') {
+                    return (item && item.about) ? (item.about + '.img?s=128') : '';
+                }
 
-                if ('alternate' in item.manifest && item.manifest.entrypoint) {
+                var alternate = item.manifest.alternate;
+                var hasAlternate = Array.isArray(alternate) ? alternate.length > 0 :
+                        (typeof alternate === 'string' && alternate.length > 0);
+
+                if (hasAlternate && item.manifest.entrypoint) {
 
                     var alternatebase;
+                    var resourceid = String(item.id || '');
 
-                    if (item.id.indexOf('/content/') >= 0) {
-                        alternatebase = item.id.substr(item.id.indexOf('/content/') + 9);
+                    if (resourceid.indexOf('/content/') >= 0) {
+                        alternatebase = resourceid.substr(resourceid.indexOf('/content/') + 9);
                     } else {
                         alternatebase = item.manifest.entrypoint;
                     }
 
                     var alterpath = item.about + '/!/.alternate/' + alternatebase;
+                    var list = Array.isArray(alternate) ? alternate : [alternate];
 
-                    if (item.manifest.alternate.indexOf('preview.png') >= 0) {
+                    if (list.indexOf('preview.png') >= 0) {
                         return alterpath + '/preview.png';
-                    } else if (item.manifest.alternate.indexOf('thumb.png') >= 0) {
+                    } else if (list.indexOf('thumb.png') >= 0) {
                         return alterpath + '/thumb.png';
                     }
                 }
@@ -297,17 +308,22 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
         // Public methods
         $boasearch.printSuggestions = function(query) {
 
-            for (var request in requestObjects) {
-                if (request && typeof request === 'object') {
+            requestObjects.forEach(function(request) {
+                if (request && typeof request.abort === 'function') {
                     request.abort();
                 }
-            }
+            });
 
             $boasearchSuggestions.customReset();
             requestObjects = [];
 
-            var uri = $boasearch.conf.apiuri;
-            uri = uri.substr(0, uri.indexOf('/resources'));
+            var uri = $boasearch.conf.apiuri || '';
+            var resourcesPos = uri.indexOf('/resources');
+            if (resourcesPos < 0) {
+                ferror('Configuration error: API URI must contain /resources for suggestions.');
+                return;
+            }
+            uri = uri.substr(0, resourcesPos);
             uri += '/queries.json';
 
             var params = {
@@ -382,8 +398,12 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
                 success: function(data) {
                     $boasearchSuggestions.empty();
 
-                    if (typeof data === 'object' && data.error) {
+                    if (typeof data === 'object' && data !== null && !Array.isArray(data) && data.error) {
                         $boasearch.conf.events.onerror(data);
+                        data = [];
+                    }
+
+                    if (!Array.isArray(data)) {
                         data = [];
                     }
 
@@ -399,12 +419,16 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
                     methods.printResultSearch(data);
                 },
                 error: function(xhr) {
-                    var data = xhr.responseText;
-                    $boasearch.conf.events.onerror($.parseJSON(data));
-                },
-                fail: function(xhr) {
-                    var data = xhr.responseText;
-                    $boasearch.conf.events.onerror($.parseJSON(data));
+                    var payload = {message: 'Search request failed', info: ''};
+                    var raw = xhr && xhr.responseText ? xhr.responseText : '';
+                    if (raw) {
+                        try {
+                            payload = $.parseJSON(raw);
+                        } catch (e) {
+                            payload.info = raw.substr(0, 200);
+                        }
+                    }
+                    $boasearch.conf.events.onerror(payload);
                 }
             });
 
@@ -488,96 +512,182 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
         }
     };
 
-    var chooseview = function(data) {
+    /**
+     * Return the "none" locale value from a BoA metadata field, or empty string.
+     *
+     * @param {Object|null|undefined} field Metadata field that may include .none.
+     * @returns {string}
+     */
+    var metanone = function(field) {
+        return (field && field.none !== undefined && field.none !== null) ? field.none : '';
+    };
 
+    /**
+     * Format social score as avg / count, or 0 when missing.
+     *
+     * @param {Object|null|undefined} social Social payload from BoA.
+     * @returns {string|number}
+     */
+    var safeSocialScore = function(social) {
+        var score = (social && social.score && typeof social.score === 'object') ? social.score : {};
+        if (score.avg !== undefined && score.avg !== null && score.count) {
+            return score.avg + ' / ' + score.count;
+        }
+        return 0;
+    };
+
+    /**
+     * Normalize a BoA resource so modal/viewer code can assume safe shapes.
+     *
+     * @param {Object|null|undefined} data Raw resource payload.
+     * @returns {Object}
+     */
+    var normalizeResource = function(data) {
+        if (!data || typeof data !== 'object') {
+            data = {};
+        }
+
+        if (!data.manifest || typeof data.manifest !== 'object') {
+            data.manifest = {};
+        }
+
+        if (Array.isArray(data.manifest.alternate)) {
+            // Keep as-is.
+        } else if (data.manifest.alternate) {
+            data.manifest.alternate = [data.manifest.alternate];
+        } else {
+            data.manifest.alternate = [];
+        }
+
+        if (!data.metadata || typeof data.metadata !== 'object') {
+            data.metadata = {};
+        }
+        if (!data.metadata.general || typeof data.metadata.general !== 'object') {
+            data.metadata.general = {};
+        }
+
+        ['title', 'description', 'keywords'].forEach(function(key) {
+            if (!data.metadata.general[key] || typeof data.metadata.general[key] !== 'object') {
+                data.metadata.general[key] = {none: ''};
+            } else if (data.metadata.general[key].none === null ||
+                    data.metadata.general[key].none === undefined) {
+                data.metadata.general[key].none = '';
+            }
+        });
+
+        if (typeof data.metadata.general.keywords.none === 'object' &&
+                Array.isArray(data.metadata.general.keywords.none)) {
+            data.metadata.general.keywords.none = data.metadata.general.keywords.none.join(', ');
+        }
+
+        if (!data.social || typeof data.social !== 'object') {
+            data.social = {};
+        }
+        if (!data.social.score || typeof data.social.score !== 'object') {
+            data.social.score = {};
+        }
+
+        if (data.id === undefined || data.id === null) {
+            data.id = '';
+        }
+        if (data.about === undefined || data.about === null) {
+            data.about = '';
+        }
+
+        return data;
+    };
+
+    /**
+     * Build HTML preview control for a resource.
+     *
+     * @param {Object} data Normalized resource.
+     * @returns {string}
+     */
+    var chooseview = function(data) {
         var $res;
+        var manifest = data.manifest || {};
+        var metadata = data.metadata || {};
+        var technical = metadata.technical || {};
+        var resourceid = String(data.id || '');
 
         // If it is a external resource.
-        if (data.manifest.conexion_type && data.manifest.conexion_type == 'external') {
+        if (manifest.conexion_type && manifest.conexion_type == 'external') {
             $res = $('<iframe></iframe>');
-            $res.attr('src', data.manifest.url);
+            $res.attr('src', manifest.url || '');
 
             var $reslink = $('<p><a target="_blank"></a></p>');
-            $reslink.find('a').attr('href', data.manifest.url).html(data.manifest.url);
+            $reslink.find('a').attr('href', manifest.url || '').html(manifest.url || '');
 
             return $res.get(0).outerHTML + $reslink.get(0).outerHTML;
         }
 
-        if (data.metadata.technical && data.metadata.technical.format) {
+        if (technical.format) {
 
-            if (data.metadata.technical.format.match(/pdf/gi) ||
-                    data.metadata.technical.format.match(/html/gi) ||
-                    data.metadata.technical.format.match(/tepuy/gi)) {
+            if (technical.format.match(/pdf/gi) ||
+                    technical.format.match(/html/gi) ||
+                    technical.format.match(/tepuy/gi)) {
                 $res = $('<iframe></iframe>');
-                $res.attr('src', data.about + '/!/').attr('type', data.metadata.technical.format);
+                $res.attr('src', data.about + '/!/').attr('type', technical.format);
 
             } else {
 
                 var src = '';
                 var alternatebase;
-                if (data.id.indexOf('/content/') >= 0) {
-                    alternatebase = data.id.substr(data.id.indexOf('/content/') + 9);
+                if (resourceid.indexOf('/content/') >= 0) {
+                    alternatebase = resourceid.substr(resourceid.indexOf('/content/') + 9);
                 } else {
-                    alternatebase = data.manifest.entrypoint;
+                    alternatebase = manifest.entrypoint || '';
                 }
 
-                if (data.manifest.alternate && data.manifest.entrypoint) {
+                if (Array.isArray(manifest.alternate) && manifest.alternate.length && manifest.entrypoint) {
                     var alterpath = data.about + '/!/.alternate/' + alternatebase + '/';
                     var name = '';
 
-                    if (data.metadata.technical.format.match(/video/gi) ||
-                            data.metadata.technical.format.match(/audio/gi) ||
-                            data.metadata.technical.format.match(/image/gi)) {
+                    if (technical.format.match(/video/gi) ||
+                            technical.format.match(/audio/gi) ||
+                            technical.format.match(/image/gi)) {
 
-                        if (typeof(data.manifest.alternate) == 'object') {
-                            name = data.manifest.alternate.find(e => /small/g.test(e));
+                        name = manifest.alternate.find(e => /small/g.test(e));
 
-                            if (name) {
-                                src = alterpath + name;
-                            } else {
-                                name = data.manifest.alternate.find(e => /medium/g.test(e));
-                                if (name) {
-                                    src = alterpath + name;
-                                } else {
-                                    src = data.about + '/!/' + data.manifest.entrypoint;
-                                }
-                            }
-                        } else {
-                            src = data.about + '/!/' + data.manifest.entrypoint;
-                        }
-                    } else {
-                        name = typeof(data.manifest.alternate) == 'object' ?
-                                        data.manifest.alternate.find(e => /thumb/g.test(e)) : '';
                         if (name) {
                             src = alterpath + name;
                         } else {
-                            src = data.manifest.customicon;
+                            name = manifest.alternate.find(e => /medium/g.test(e));
+                            if (name) {
+                                src = alterpath + name;
+                            } else {
+                                src = data.about + '/!/' + manifest.entrypoint;
+                            }
+                        }
+                    } else {
+                        name = manifest.alternate.find(e => /thumb/g.test(e));
+                        if (name) {
+                            src = alterpath + name;
+                        } else {
+                            src = manifest.customicon || '';
                         }
                     }
-
-
                 } else {
-                    if ('technical' in data.metadata && 'format' in data.metadata.technical &&
-                            (data.metadata.technical.format.match(/video/gi) ||
-                            data.metadata.technical.format.match(/audio/gi) ||
-                            data.metadata.technical.format.match(/image/gi))) {
+                    if (technical.format.match(/video/gi) ||
+                            technical.format.match(/audio/gi) ||
+                            technical.format.match(/image/gi)) {
                         src = data.about + '/!/';
                     } else {
-                        src = data.manifest.customicon;
+                        src = manifest.customicon || '';
                     }
                 }
 
-                if (data.metadata.technical.format.match(/video/gi)) {
+                if (technical.format.match(/video/gi)) {
                     $res = $('<video controls><source></source></video>');
-                    $res.find('source').attr('src', src).attr('type', data.metadata.technical.format);
+                    $res.find('source').attr('src', src).attr('type', technical.format);
 
-                } else if (data.metadata.technical.format.match(/audio/gi)) {
+                } else if (technical.format.match(/audio/gi)) {
                     $res = $('<audio controls><source></source></audio>');
-                    $res.find('source').attr('src', src).attr('type', data.metadata.technical.format);
+                    $res.find('source').attr('src', src).attr('type', technical.format);
 
                 } else {
                     $res = $('<img />');
-                    $res.attr('src', src).attr('alt', data.metadata.general.title.none);
+                    $res.attr('src', src).attr('alt', metanone(metadata.general && metadata.general.title));
                 }
 
             }
@@ -585,12 +695,81 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
             return $res.get(0).outerHTML;
         }
 
-        return $res;
+        if (manifest.customicon) {
+            $res = $('<img />');
+            $res.attr('src', manifest.customicon)
+                .attr('alt', metanone(metadata.general && metadata.general.title));
+            return $res.get(0).outerHTML;
+        }
+
+        return '';
     };
 
+    /**
+     * Whether the resource can be downloaded from BoA.
+     *
+     * @param {Object} data Normalized resource.
+     * @returns {boolean}
+     */
     var isdownloadable = function(data) {
-        //ToDo: validate by content type.
-        return !data.manifest.conexion_type || data.manifest.conexion_type != 'external';
+        // ToDo: validate by content type.
+        var manifest = data.manifest || {};
+        return !manifest.conexion_type || manifest.conexion_type != 'external';
+    };
+
+    /**
+     * Build modal body context from a BoA resource.
+     *
+     * @param {Object} data Resource payload.
+     * @param {Array} socialnetworks Configured networks.
+     * @param {string} langcomponent Component for alternate strings.
+     * @returns {Object}
+     */
+    var buildModalContext = function(data, socialnetworks, langcomponent) {
+        data = normalizeResource(data);
+        data.custom = {};
+        data.custom.preview = chooseview(data);
+        data.custom.type = (data.metadata.technical && data.metadata.technical.format) ?
+                data.metadata.technical.format : '';
+        data.custom.score = safeSocialScore(data.social);
+        data.custom.downloadable = isdownloadable(data);
+
+        var socialnetworksitems = [];
+        $.each(socialnetworks || [], function(i, v) {
+            var url = v.url.replace('{url}', encodeURI(data.about + '/!/'));
+            url = url.replace('{name}', metanone(data.metadata.general.title));
+
+            socialnetworksitems.push({
+                url: url,
+                icon: v.icon
+            });
+        });
+        data.custom.socialnetworks = socialnetworksitems;
+
+        data.custom.alternates = [];
+        if (Array.isArray(data.manifest.alternate) && data.manifest.entrypoint) {
+            $.each(data.manifest.alternate, function(i, alt) {
+                if (typeof alt !== 'string') {
+                    return;
+                }
+                var str;
+                var strkey = 'alternate_' + alt.substring(0, alt.indexOf('.'));
+                var lang = (M.str && M.str[langcomponent]) ? M.str[langcomponent] : {};
+
+                if (strkey in lang) {
+                    str = lang[strkey];
+                } else {
+                    str = alt;
+                }
+
+                data.custom.alternates.push({
+                    text: str,
+                    url: data.about + '/!/.alternate/' + data.manifest.entrypoint + '/' + alt
+                });
+            });
+        }
+
+        return data;
     };
 
     var showmessage = function(text, type, info, asreturn) {
@@ -617,14 +796,18 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
     var itemcontent = function(item) {
 
         var content = $('#boa-tpl-item')[0].innerHTML;
+        var general = (item.metadata && item.metadata.general) ? item.metadata.general : {};
+        var social = item.social || {};
 
-        content = content.replace(/{thumb}/g, item.thumb);
-        content = content.replace(/{title}/g, item.metadata.general.title.none);
-        content = content.replace(/{about}/g, item.about);
-        content = content.replace(/{description}/g, item.metadata.general.description.none);
-        content = content.replace(/{comments}/g, item.social.comments);
-        content = content.replace(/{score}/g, item.social.score.count ? item.social.score.sum + '/' + item.social.score.count : 0);
-        content = content.replace(/{views}/g, item.social.views);
+        content = content.replace(/{thumb}/g, item.thumb || '');
+        content = content.replace(/{title}/g, metanone(general.title));
+        content = content.replace(/{about}/g, item.about || '');
+        content = content.replace(/{description}/g, metanone(general.description));
+        content = content.replace(/{comments}/g, social.comments !== undefined && social.comments !== null ?
+                social.comments : 0);
+        content = content.replace(/{score}/g, safeSocialScore(social));
+        content = content.replace(/{views}/g, social.views !== undefined && social.views !== null ?
+                social.views : 0);
 
         return content;
     };
@@ -632,6 +815,10 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
     /**
      * Initialise all for the block.
      *
+     * @param {string} blockid Block container id.
+     * @param {string} boauri BoA API URI.
+     * @param {number} pagesize Results page size.
+     * @param {Array} socialnetworks Social network items for sharing.
      */
     var init = function(blockid, boauri, pagesize, socialnetworks) {
 
@@ -672,6 +859,10 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
                         $searchResult.removeClass('loading');
                         var $target = $searchResult.find('> .boa-content');
 
+                        if (!Array.isArray(data)) {
+                            data = [];
+                        }
+
                         var resultsSize = $boaSearch.boasearch('option', 'resultsSize');
 
                         if (data.length === 0 || data.length < resultsSize) {
@@ -695,8 +886,9 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
                         }
 
                         $.each(data, function(k, item) {
+                            item = normalizeResource(item);
                             if (item.manifest.conexion_type == 'external') {
-                                item.finaluri = item.manifest.url;
+                                item.finaluri = item.manifest.url || item.about;
                             }
                             else {
                                 item.finaluri = item.about + '/!/';
@@ -721,56 +913,18 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
                                     return;
                                 }
 
-                                var request = $.get($this.attr('boa-href'))
-                                    .then(function( data ) {
+                                var about = $this.attr('boa-href');
+                                if (!about) {
+                                    return;
+                                }
 
-                                        data.custom = {};
-                                        data.custom.preview = chooseview(data);
-                                        data.custom.type = (data.metadata.technical && data.metadata.technical.format) ?
-                                                                data.metadata.technical.format : '';
-                                        data.custom.score = 'avg' in data.social.score ?
-                                                                data.social.score.avg + ' / ' + data.social.score.count : 0;
-                                        data.custom.downloadable = isdownloadable(data);
-
-                                        var socialnetworksitems = [];
-                                        $.each(socialnetworks, function(i, v) {
-                                            var url = v.url.replace('{url}', encodeURI(data.about + '/!/'));
-                                            url = url.replace('{name}', data.metadata.general.title.none);
-
-                                            var item = {};
-                                            item.url = url;
-                                            item.icon = v.icon;
-                                            socialnetworksitems.push(item);
-                                        });
-
-                                        data.custom.socialnetworks = socialnetworksitems;
-
-                                        data.custom.alternates = [];
-                                        $.each(data.manifest.alternate, function(i, alt) {
-                                            var str;
-                                            var strkey = 'alternate_' + alt.substring(0, alt.indexOf('.'));
-
-                                            if (strkey in M.str.block_boasearch) {
-                                                str = M.str.block_boasearch['alternate_' + alt.substring(0, alt.indexOf('.'))];
-                                            } else {
-                                                str = alt;
-                                            }
-
-                                            var one = {
-                                                "text": str,
-                                                "url": data.about + '/!/.alternate/' + data.manifest.entrypoint + '/' + alt
-                                            };
-
-                                            data.custom.alternates[data.custom.alternates.length] = one;
-                                        });
-
-                                        if (typeof(data.metadata.general.keywords.none) == 'object') {
-                                            data.metadata.general.keywords.none = data.metadata.general.keywords.none.join(', ');
-                                        }
+                                var request = $.get(about)
+                                    .then(function(data) {
+                                        data = buildModalContext(data, socialnetworks, 'block_boasearch');
 
                                         var template = Templates.render('block_boasearch/viewresource', data)
                                             .then(function(html) {
-                                                modalresource.setTitle(data.metadata.general.title.none);
+                                                modalresource.setTitle(metanone(data.metadata.general.title));
 
                                                 var $html = $(html);
 
@@ -799,8 +953,11 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
                                             });
 
                                         return template.promise();
-                                    }
-                                );
+                                    })
+                                    .catch(function() {
+                                        return $('<div class="alert alert-danger"></div>')
+                                            .text('No se pudo cargar el recurso.');
+                                    });
 
                                 ModalFactory.create({
                                     body: request.promise()
@@ -823,7 +980,7 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
                                         });
 
                                         $(modal.getBody()).find('iframe').each(function() {
-                                            let $iframe = $(this);
+                                            var $iframe = $(this);
                                             $iframe.attr('src', 'about:blank');
                                             $this.data('modal', null);
                                         });
@@ -839,7 +996,9 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
                         var $target = $errorBox;
                         $target.empty();
 
-                        var $node = showmessage(error.message, 'error', error.info, true);
+                        error = error || {};
+                        var $node = showmessage(error.message || 'Search request failed', 'error',
+                                error.info || '', true);
                         $target.append($node);
 
                         $node.find('button.close').on('click', function() {
@@ -848,7 +1007,7 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
 
                         console.log(error);
 
-                        $target.removeClass('loading');
+                        $searchResult.removeClass('loading');
                     }
                 }
             });

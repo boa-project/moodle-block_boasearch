@@ -52,6 +52,9 @@ class main implements renderable, templatable {
         global $OUTPUT, $PAGE;
 
         $networks = get_config('block_boasearch', 'networks');
+        if ($networks === false || $networks === null) {
+            $networks = '';
+        }
 
         $networkslist = explode("\n", $networks);
 
