@@ -20,8 +20,8 @@
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
-        function($, ModalFactory, ModalEvents, Templates) {
+define(['jquery', 'core/modal', 'core/modal_events', 'core/templates'],
+        function($, Modal, ModalEvents, Templates) {
 
     // var wwwroot = M.cfg.wwwroot;
 
@@ -419,7 +419,7 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
                     methods.printResultSearch(data);
                 },
                 error: function(xhr) {
-                    var payload = {message: 'Search request failed', info: ''};
+                    var payload = {message: getBoasearchString('searchrequestfailed', ''), info: ''};
                     var raw = xhr && xhr.responseText ? xhr.responseText : '';
                     if (raw) {
                         try {
@@ -712,9 +712,20 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
      * @returns {boolean}
      */
     var isdownloadable = function(data) {
-        // ToDo: validate by content type.
         var manifest = data.manifest || {};
         return !manifest.conexion_type || manifest.conexion_type != 'external';
+    };
+
+    /**
+     * Return a block language string already loaded for JS, or a fallback.
+     *
+     * @param {string} key Language string identifier.
+     * @param {string} fallback Value used when the string is not available.
+     * @returns {string}
+     */
+    var getBoasearchString = function(key, fallback) {
+        var lang = (M.str && M.str.block_boasearch) ? M.str.block_boasearch : {};
+        return (key in lang) ? lang[key] : fallback;
     };
 
     /**
@@ -879,7 +890,7 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
                         if ((!data || data.length === 0) && start == 0) {
                             $target.empty();
 
-                            var content = showmessage('No se encontraron resultados', 'error', '', true);
+                            var content = showmessage(getBoasearchString('noresults', ''), 'error', '', true);
 
                             $target.append(content);
                             return;
@@ -918,14 +929,15 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
                                     return;
                                 }
 
+                                var titlepromise = $.Deferred();
+
                                 var request = $.get(about)
                                     .then(function(data) {
                                         data = buildModalContext(data, socialnetworks, 'block_boasearch');
+                                        titlepromise.resolve(metanone(data.metadata.general.title));
 
                                         var template = Templates.render('block_boasearch/viewresource', data)
                                             .then(function(html) {
-                                                modalresource.setTitle(metanone(data.metadata.general.title));
-
                                                 var $html = $(html);
 
                                                 $html.find('[boa-act="rate"]').on('click', function() {
@@ -955,11 +967,13 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
                                         return template.promise();
                                     })
                                     .catch(function() {
+                                        titlepromise.resolve('');
                                         return $('<div class="alert alert-danger"></div>')
-                                            .text('No se pudo cargar el recurso.');
+                                            .text(getBoasearchString('errorloadingresource', ''));
                                     });
 
-                                ModalFactory.create({
+                                Modal.create({
+                                    title: titlepromise.promise(),
                                     body: request.promise()
                                 })
                                 .then(function(modal) {
@@ -997,11 +1011,11 @@ define(['jquery', 'core/modal_factory', 'core/modal_events', 'core/templates'],
                         $target.empty();
 
                         error = error || {};
-                        var $node = showmessage(error.message || 'Search request failed', 'error',
+                        var $node = showmessage(error.message || getBoasearchString('searchrequestfailed', ''), 'error',
                                 error.info || '', true);
                         $target.append($node);
 
-                        $node.find('button.close').on('click', function() {
+                        $node.find('.btn-close').on('click', function() {
                             $node.remove();
                         });
 

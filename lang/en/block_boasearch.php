@@ -23,37 +23,37 @@
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-$string['pluginname'] = 'BoA search';
-
-//Capabilities
+$string['alternate_hight'] = 'High';
+$string['alternate_medium'] = 'Medium';
+$string['alternate_preview'] = 'Preview';
+$string['alternate_small'] = 'Small';
+$string['alternate_thumb'] = 'Thumb';
 $string['boasearch:addinstance'] = 'Add a new BoA search block';
 $string['boasearch:myaddinstance'] = 'Add a new BoA search block to Dashboard';
-
-$string['customtitle'] = 'Custom block title';
 $string['boauri'] = 'BoA URI';
 $string['boauri_help'] = 'A valid BoA HTTP URI, include meta filters.';
-$string['resultssize'] = 'Result size';
-$string['showmore'] = 'Show more results';
-$string['newblocktitle'] = 'BoA resources';
-$string['privacy:metadata'] = 'The BoA search block only shows external resources and does not store any data itself.';
-$string['likes'] = 'Likes';
-$string['views'] = 'Views';
+$string['comments'] = 'Comments';
+$string['customtitle'] = 'Custom block title';
 $string['dialogviewtitle'] = 'View';
-$string['keywords'] = 'Keywords';
 $string['download'] = 'Download';
-$string['socialnetworks'] = 'Social networks';
-$string['socialnetworks_help'] = 'One network by line, with the next structure: icon-name|URL. The URL can use the keys: {url} and {name}.';
-$string['alternate_small'] = 'Small';
-$string['alternate_medium'] = 'Medium';
-$string['alternate_hight'] = 'Hight';
-$string['alternate_preview'] = 'Preview';
-$string['alternate_thumb'] = 'Thumb';
-$string['original'] = 'Original';
-$string['rate'] = 'Rate';
+$string['errorloadingresource'] = 'Could not load the resource.';
+$string['keywords'] = 'Keywords';
 $string['like1'] = 'Dislike';
 $string['like2'] = '2';
 $string['like3'] = 'Indifferent';
 $string['like4'] = '3';
 $string['like5'] = 'Like';
+$string['likes'] = 'Likes';
+$string['newblocktitle'] = 'BoA resources';
+$string['noresults'] = 'No results found.';
+$string['original'] = 'Original';
+$string['pluginname'] = 'BoA search';
+$string['privacy:metadata'] = 'The BoA search block only shows external resources and does not store any data itself.';
+$string['rate'] = 'Rate';
+$string['resultssize'] = 'Result size';
 $string['search'] = 'Search';
-$string['comments'] = 'Comments';
+$string['searchrequestfailed'] = 'Search request failed.';
+$string['showmore'] = 'Show more results';
+$string['socialnetworks'] = 'Social networks';
+$string['socialnetworks_help'] = 'One network by line, with the next structure: icon-name|URL. The URL can use the keys: {url} and {name}.';
+$string['views'] = 'Views';

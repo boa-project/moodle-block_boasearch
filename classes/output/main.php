@@ -79,6 +79,9 @@ class main implements renderable, templatable {
         $PAGE->requires->string_for_js('alternate_hight', 'block_boasearch');
         $PAGE->requires->string_for_js('alternate_preview', 'block_boasearch');
         $PAGE->requires->string_for_js('alternate_thumb', 'block_boasearch');
+        $PAGE->requires->string_for_js('errorloadingresource', 'block_boasearch');
+        $PAGE->requires->string_for_js('noresults', 'block_boasearch');
+        $PAGE->requires->string_for_js('searchrequestfailed', 'block_boasearch');
 
         $defaultvariables = [
             'loadingimg' => $OUTPUT->pix_icon('i/loading', get_string('loadinghelp')),
